@@ -7,6 +7,7 @@ All notable changes to `pi-supersafety` are documented here.
 ### Changed
 
 - **Tickable session approvals** — "Allow All `<category>` Commands" (and the tool dialog's "Allow All `<tool>` Calls" / "Allow All Other Tools") are now `[ ]`/`[x]` checkboxes. `Space`/`Enter`/number ticks a box; `Allow` (or `Run Sandboxed`) confirms and applies every ticked box at once, so a piped line like `cat x | wc -l` can approve `cat` **and** `wc` in one step.
+- **Session approvals only offer the holdouts** — categories already auto-approved for the session are filtered out of the dialog's checkbox list, so e.g. `echo hi | wc -c` after approving `echo` shows only `[ ] Allow All wc Commands`.
 - **Clearer destructive note** — the dialog warning now reads `destructive: rm` / `destructive: find-delete (find)` instead of the redundant `rm (rm)`.
 
 ### Fixed

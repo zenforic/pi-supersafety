@@ -296,7 +296,11 @@ export default function (pi: ExtensionAPI) {
         : undefined;
 
     const result = await approveBashCommand(ctx, command, config.bash.sandbox, ctx.cwd, {
-      categories: categories.fullyKnown ? categories.categories : [],
+      // Only offer the holdouts: categories already session-approved are
+      // filtered out so the dialog shrinks as the user ticks boxes.
+      categories: categories.fullyKnown
+        ? categories.categories.filter((c) => !autoApprovedCategories.has(c))
+        : [],
       note,
       timeoutMs: timeoutMs(),
       toolLabel: label,
