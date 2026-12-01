@@ -47,8 +47,10 @@ pi -e "./path/to/pi-supersafety/index.ts"
 
 Create a config file at one of these locations (project overrides global):
 
-**Global:** `~/.pi/agent/extensions/supersafety.json`
+**Global:** `~/.pi/agent/extensions/supersafety.json` (also `~/.pi/supersafety.json`)
 **Project:** `<project>/.pi/supersafety.json`
+
+> This project override is a pi-supersafety feature, not pi itself: the file is read for the directory pi was started in (`ctx.cwd`), and it is **not** searched for in parent directories. The config is re-read on session start and on `/supersafety`; use `/supersafety-enable` / `/supersafety-disable` for session-only changes.
 
 ```json
 {

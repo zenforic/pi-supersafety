@@ -85,6 +85,7 @@ Default config (all features enabled, Claude Code style):
 ```
 
 Key flags:
+- Config precedence is the extension's own feature (pi only has `.pi/settings.json` for its own settings): defaults < `~/.pi/agent/extensions/supersafety.json` < `<ctx.cwd>/.pi/supersafety.json`. No upward directory search.
 - `bash.checkProjectFolder: true` → ALL shell commands need approval (Claude Code style)
 - `bash.checkProjectFolder: false` → Only destructive commands (`rm -rf`, `sudo`, `format`, …) need approval
 - `fileOperations.outsideProjectOnly: true` → Only paths outside the project directory need approval
