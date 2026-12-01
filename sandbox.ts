@@ -8,6 +8,7 @@
 
 import { spawn } from "node:child_process";
 import type { SandboxieConfig } from "./config";
+import { needsShell } from "./command";
 
 // ---------------------------------------------------------------------------
 // Build the sandboxed command
@@ -32,10 +33,16 @@ export function wrapWithSandbox(
   // Use /silent to suppress Sandboxie pop-up error messages.
   const startArgs = `${boxFlag} /wait /silent`;
 
-  // Wrap: Start.exe /box:Name /wait /silent cmd /c "original command"
-  // We use cmd /c to ensure the full shell command (pipes, &&, etc.) works.
   // Convert to forward slashes so Git Bash resolves the Windows path.
   const startPath = config.startPath.replace(/\\/g, "/");
+
+  if (!needsShell(command)) {
+    // Simple command: run it directly, no cmd.exe window flash
+    return `"${startPath}" ${startArgs} ${command}`;
+  }
+
+  // Wrap: Start.exe /box:Name /wait /silent cmd /c "original command"
+  // We use cmd /c so chained one-liners (`a && b; c | d`) keep working.
   return `"${startPath}" ${startArgs} cmd /c "${escapeForCmdArg(command)}"`;
 }
 
