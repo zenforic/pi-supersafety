@@ -1,11 +1,15 @@
 {
   "name": "pi-supersafety",
-  "version": "1.0.1",
-  "description": "When the example safety extensions don't cover what you need, this should! Simple with approval flow and windows sandbox capability (with Sandboxie)",
+  "version": "1.1.0",
+  "description": "When the example safety extensions don't cover what you need, this should! Approval flow for shell commands, file operations and every other tool (codemode, web_fetch, MCP, extension tools), plus Windows sandbox capability (with Sandboxie)",
   "keywords": [
     "pi-package",
     "pi",
-    "pi-coding-agent"
+    "pi-coding-agent",
+    "safety",
+    "approval",
+    "permission",
+    "sandboxie"
   ],
   "homepage": "https://github.com/zenforic/pi-supersafety#readme",
   "bugs": {
@@ -20,13 +24,36 @@
   "type": "module",
   "main": "index.ts",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "node test/command.test.ts && node test/tools.test.ts && node test/smoke.test.mjs",
+    "typecheck": "tsc -p tsconfig.json",
+    "check": "npm run typecheck && npm test",
+    "prepublishOnly": "npm run check",
+    "start": "pi -e ./index.ts"
   },
   "peerDependencies": {
-    "@mariozechner/pi-coding-agent": "*",
-    "@mariozechner/pi-tui": "*"
+    "@earendil-works/pi-coding-agent": "*",
+    "@earendil-works/pi-tui": "*"
+  },
+  "devDependencies": {
+    "@types/node": "^26.0.0",
+    "jiti": "^2.7.0",
+    "typescript": "^7.0.2"
   },
   "pi": {
-    "extensions": ["./index.ts"]
-  }
+    "extensions": [
+      "./index.ts"
+    ]
+  },
+  "files": [
+    "index.ts",
+    "config.ts",
+    "command.ts",
+    "approval.ts",
+    "preview.ts",
+    "sandbox.ts",
+    "skills/",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ]
 }
