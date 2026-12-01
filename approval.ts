@@ -2,10 +2,12 @@
  * Approval dialogs for shell commands, file operations and any other tool.
  *
  * Provides a unified approval flow with:
- * - Shell commands: Allow / Deny / Allow all <category> / Run Sandboxed / reason
+ * - Shell commands: Allow / Deny / [ ] Allow all <category> (tickable) /
+ *   Run Sandboxed / reason. Ticked boxes are applied when Allow (or Run
+ *   Sandboxed) confirms, so multiple categories can be mixed at once.
  * - File operations: Allow / Deny / reason
  * - Any other tool (codemode, web_fetch, MCP, custom): Allow / Deny /
- *   Allow all <tool> / Allow all other tools / reason
+ *   [ ] Allow all <tool> / [ ] Allow all other tools / reason (tickable)
  * - "Type reason…" lets the user send a message to the agent before blocking
  */
 
@@ -22,7 +24,8 @@ export const DEFAULT_APPROVAL_TIMEOUT_MS = 120_000;
 // ---------------------------------------------------------------------------
 
 export interface BashApprovalOptions {
-  /** Categories offered as "Allow all <X> commands" (only when the whole line is covered) */
+  /** Categories offered as tickable "Allow all <X> commands" boxes (only when
+   *  the whole line is covered). Checked boxes apply on Allow/Run Sandboxed. */
   categories?: string[];
   /** Why this command was flagged, e.g. "rm (rm)" — shown under the command */
   note?: string;
@@ -68,7 +71,11 @@ export async function approveBashCommand(
     { label: "Deny", action: "deny" },
   ];
   for (const category of categories) {
-    displayOptions.push({ label: `Allow All ${category} Commands`, action: `allow-all:${category.toLowerCase()}` });
+    displayOptions.push({
+      label: `Allow All ${category} Commands`,
+      action: `allow-all:${category.toLowerCase()}`,
+      toggle: true,
+    });
   }
   if (sandboxConfig.enabled && sandboxConfig.startPath) {
     displayOptions.push({ label: `Run Sandboxed (${sandboxConfig.boxName})`, action: "sandbox" });
@@ -220,10 +227,10 @@ export async function approveToolCall(
     { label: "Deny", action: "deny" },
   ];
   if (options.allowSessionApproval) {
-    displayOptions.push({ label: `Allow All "${toolName}" Calls`, action: "allow-tool" });
+    displayOptions.push({ label: `Allow All "${toolName}" Calls`, action: "allow-tool", toggle: true });
   }
   if (options.allowAllToolsApproval) {
-    displayOptions.push({ label: "Allow All Other Tools", action: "allow-all-tools" });
+    displayOptions.push({ label: "Allow All Other Tools", action: "allow-all-tools", toggle: true });
   }
   displayOptions.push({ label: "Type reason...", action: "reason" });
 
@@ -235,10 +242,15 @@ export async function approveToolCall(
   });
 
   if (!result) return { approved: false };
-  if (result.action === "allow") return { approved: true };
-  if (result.action === "allow-tool") return { approved: true, allowTool: true };
-  if (result.action === "allow-all-tools") return { approved: true, allowAllTools: true };
-  return { approved: false, message: result.message || undefined, timedOut: result.timedOut };
+  if (result.timedOut) return { approved: false, timedOut: true };
+  const approved = result.action === "allow" || result.action === "allow-tool" || result.action === "allow-all-tools";
+  if (!approved) return { approved: false, message: result.message || undefined, timedOut: result.timedOut };
+  const toggled = result.toggled ?? [];
+  return {
+    approved: true,
+    allowTool: toggled.includes("allow-tool") || result.action === "allow-tool",
+    allowAllTools: toggled.includes("allow-all-tools") || result.action === "allow-all-tools",
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -248,11 +260,17 @@ export async function approveToolCall(
 interface ApprovalOption {
   label: string;
   action: string;
+  /** Rendered as a [ ]/[x] checkbox: Enter/Space/number toggles it instead of
+   *  confirming. The checked set is applied when a terminal option (Allow,
+   *  Run Sandboxed, …) is confirmed. */
+  toggle?: boolean;
 }
 
 interface ApprovalDialogResult {
   action: string;
   message?: string;
+  /** Actions of the checked toggle options when the dialog was confirmed */
+  toggled?: string[];
   /** Set when the dialog auto-dismissed because it timed out */
   timedOut?: boolean;
 }
@@ -280,6 +298,11 @@ async function showApprovalDialog(
       let editMode = false;
       let cachedLines: string[] | undefined;
       let finished = false;
+      const checked = new Set<number>();
+      const hasToggles = options.some((o) => o.toggle);
+
+      const toggledActions = () =>
+        options.filter((o, i) => o.toggle && checked.has(i)).map((o) => o.action);
 
       const finish = (result: ApprovalDialogResult | null) => {
         if (finished) return;
@@ -316,6 +339,12 @@ async function showApprovalDialog(
         tui.requestRender();
       }
 
+      function toggleAt(index: number) {
+        if (checked.has(index)) checked.delete(index);
+        else checked.add(index);
+        refresh();
+      }
+
       function select(index: number) {
         const selected = options[index];
         if (!selected) return;
@@ -324,7 +353,12 @@ async function showApprovalDialog(
           refresh();
           return;
         }
-        finish({ action: selected.action });
+        // Checkbox rows never confirm: they just toggle.
+        if (selected.toggle) {
+          toggleAt(index);
+          return;
+        }
+        finish({ action: selected.action, toggled: toggledActions() });
       }
 
       function handleInput(data: string) {
@@ -350,7 +384,7 @@ async function showApprovalDialog(
           refresh();
           return;
         }
-        if (matchesKey(data, Key.enter)) {
+        if (matchesKey(data, Key.enter) || matchesKey(data, Key.space)) {
           select(optionIndex);
           return;
         }
@@ -391,12 +425,13 @@ async function showApprovalDialog(
           const isReason = opt.action === "reason";
           const prefix = selected ? theme.fg("accent", "> ") : "  ";
 
+          const box = opt.toggle ? `[${checked.has(i) ? "x" : " "}] ` : "";
           if (isReason && editMode) {
-            add(prefix + theme.fg("accent", `${i + 1}. ${opt.label} \u270e`));
+            add(prefix + theme.fg("accent", `${i + 1}. ${box}${opt.label} \u270e`));
           } else if (selected) {
-            add(prefix + theme.fg("accent", `${i + 1}. ${opt.label}`));
+            add(prefix + theme.fg("accent", `${i + 1}. ${box}${opt.label}`));
           } else {
-            add(`  ${theme.fg("text", `${i + 1}. ${opt.label}`)}`);
+            add(`  ${theme.fg("text", `${i + 1}. ${box}${opt.label}`)}`);
           }
         }
 
@@ -415,7 +450,10 @@ async function showApprovalDialog(
           add(theme.fg("dim", " Enter to submit \u2022 Esc to go back"));
         } else {
           const timeoutHint = timeoutMs > 0 ? ` \u2022 auto-denies in ${Math.round(timeoutMs / 1000)}s` : "";
-          add(theme.fg("dim", ` \u2191\u2193 navigate \u2022 1-9 select \u2022 Enter to select \u2022 Esc to cancel${timeoutHint}`));
+          const toggleHint = hasToggles
+            ? " \u2022 Space/Enter ticks boxes \u2022 Allow applies them"
+            : " \u2022 Enter to select";
+          add(theme.fg("dim", ` \u2191\u2193 navigate \u2022 1-9 select${toggleHint} \u2022 Esc to cancel${timeoutHint}`));
         }
         // Bottom border
         add(theme.fg("accent", "\u2500".repeat(width)));
@@ -453,15 +491,20 @@ function processApprovalResult(result: ApprovalDialogResult | null): BashApprova
   if (result.timedOut) {
     return { approved: false, sandboxed: false, timedOut: true };
   }
+  const categories = (result.toggled ?? [])
+    .filter((action) => action.startsWith("allow-all:"))
+    .map((action) => action.slice("allow-all:".length));
+  const allowAll = categories.length > 0 ? categories : undefined;
   if (result.action === "allow") {
-    return { approved: true, sandboxed: false };
+    return { approved: true, sandboxed: false, allowAllCategories: allowAll };
   }
   if (result.action === "sandbox") {
-    return { approved: true, sandboxed: true };
+    return { approved: true, sandboxed: true, allowAllCategories: allowAll };
   }
   if (result.action.startsWith("allow-all:")) {
+    // Legacy path: an allow-all option that confirmed directly (not ticked).
     const category = result.action.slice("allow-all:".length);
-    return { approved: true, sandboxed: false, allowAllCategories: [category] };
+    return { approved: true, sandboxed: false, allowAllCategories: [...new Set([category, ...(allowAll ?? [])])] };
   }
   return { approved: false, sandboxed: false, message: result.message || undefined };
 }

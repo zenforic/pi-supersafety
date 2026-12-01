@@ -2,6 +2,17 @@
 
 All notable changes to `pi-supersafety` are documented here.
 
+## [Unreleased]
+
+### Changed
+
+- **Tickable session approvals** — "Allow All `<category>` Commands" (and the tool dialog's "Allow All `<tool>` Calls" / "Allow All Other Tools") are now `[ ]`/`[x]` checkboxes. `Space`/`Enter`/number ticks a box; `Allow` (or `Run Sandboxed`) confirms and applies every ticked box at once, so a piped line like `cat x | wc -l` can approve `cat` **and** `wc` in one step.
+- **Clearer destructive note** — the dialog warning now reads `destructive: rm` / `destructive: find-delete (find)` instead of the redundant `rm (rm)`.
+
+### Fixed
+
+- `rm` (and Windows `del`/`erase`/`rd`/`rmdir`/`copy`/`move`/`md`) were missing from the known categories, so a plain `rm file.txt` was mislabelled "unrecognised command" and offered no "Allow All rm Commands" option. Destructive variants (`rm -rf`) still always prompt.
+
 ## [1.1.0] - 2026-12-01
 
 ### Changed

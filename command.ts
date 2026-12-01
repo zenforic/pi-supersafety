@@ -446,13 +446,17 @@ export function describeDestructive(command: string, extraPatterns: string[] = [
   for (const segment of splitCommandSegments(command)) {
     const info = analyzeSegment(segment);
     const rule = DESTRUCTIVE_RULES.find((r) => r.test(info));
-    if (rule) return `${info.cmd ?? segment.trim()} (${rule.name})`;
+    if (rule) {
+      const cmd = info.cmd ?? segment.trim();
+      // Avoid the redundant "rm (rm)" when the rule is named after the program.
+      return rule.name === cmd ? `destructive: ${rule.name}` : `destructive: ${rule.name} (${cmd})`;
+    }
   }
   for (const source of extraPatterns) {
     try {
       const re = new RegExp(source, "i");
       const hit = splitCommandSegments(command).find((s) => re.test(s));
-      if (hit) return `matched /${source}/`;
+      if (hit) return `destructive: matched /${source}/`;
     } catch {
       /* ignore invalid pattern */
     }
@@ -631,10 +635,19 @@ export const KNOWN_CATEGORIES = new Set([
   "seq",
   "tr",
   "mkdir",
+  "rm",
   "cp",
   "mv",
   "touch",
   "ln",
+  // Windows file-operation equivalents (destructive variants are still flagged)
+  "del",
+  "erase",
+  "rd",
+  "rmdir",
+  "copy",
+  "move",
+  "md",
   "tar",
   "zip",
   "unzip",
@@ -653,6 +666,7 @@ export const KNOWN_CATEGORIES = new Set([
 /** Categories that keep their lowercase spelling in dialog labels. */
 const LOWERCASE_CATEGORIES = new Set([
   "npm", "npx", "yarn", "pnpm", "pip", "pip3", "mvn", "go", "cd", "ls", "wc", "jq", "ps",
+  "rm", "cp", "mv", "del", "rd", "md",
 ]);
 
 export function formatCategory(name: string): string {

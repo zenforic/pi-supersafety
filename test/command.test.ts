@@ -6,6 +6,7 @@
  */
 
 import {
+  describeDestructive,
   getCommandCategories,
   isAutoApproved,
   isDestructiveCommand,
@@ -132,6 +133,19 @@ check("extra patterns are honoured", isDestructiveCommand("ansible-playbook site
 check("invalid extra patterns are ignored", isDestructiveCommand("git status", ["([unterminated"]), false);
 
 // ---------------------------------------------------------------------------
+// describeDestructive (dialog note wording)
+// ---------------------------------------------------------------------------
+
+section("describeDestructive");
+
+check("note: rm rule names the program once", describeDestructive("rm -rf node_modules"), "destructive: rm");
+check("note: rm -rf", describeDestructive("rm -rf node_modules"), "destructive: rm");
+check("note: rule distinct from program", describeDestructive("find . -delete"), "destructive: find-delete (find)");
+check("note: inline shell", describeDestructive("bash -c 'echo hi'"), "destructive: inline-shell (bash)");
+check("note: extra pattern", describeDestructive("ansible-playbook site.yml", ["ansible-playbook"]), "destructive: matched /ansible-playbook/");
+check("note: safe command has no note", describeDestructive("git status"), undefined);
+
+// ---------------------------------------------------------------------------
 // getCommandCategories + isAutoApproved
 // ---------------------------------------------------------------------------
 
@@ -144,8 +158,13 @@ check(
 );
 check(
   "chained with unknown tail",
-  getCommandCategories("git status && rm -rf out"),
-  { categories: ["git"], unknown: ["rm"], fullyKnown: false },
+  getCommandCategories("git status && frobinate out"),
+  { categories: ["git"], unknown: ["frobinate"], fullyKnown: false },
+);
+check(
+  "plain rm is a known category (destructive flags are handled separately)",
+  getCommandCategories("git status && rm out.txt"),
+  { categories: ["git", "rm"], unknown: [], fullyKnown: true },
 );
 check(
   "quoted separator does not create a segment",
@@ -158,6 +177,8 @@ check("auto-approved: plain git", isAutoApproved("git status", approved), true);
 check("auto-approved: unapproved category", isAutoApproved("git status && npm test", approved), false);
 check("auto-approved: destructive tail", isAutoApproved("git status && rm -rf out", approved), false);
 check("auto-approved: unknown command", isAutoApproved("somebinary run", approved), false);
+check("auto-approved: plain rm after approving rm", isAutoApproved("rm out.txt", new Set(["rm"])), true);
+check("auto-approved: rm -rf stays gated even after approving rm", isAutoApproved("rm -rf out", new Set(["rm"])), false);
 check(
   "auto-approved: both categories approved",
   isAutoApproved("git status && npm test", new Set(["git", "npm"])),
